@@ -1,0 +1,600 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>손님 연락처 변환기</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&display=swap');
+
+  :root {
+    --bg: #f0f4ff;
+    --surface: #ffffff;
+    --surface2: #f7f9ff;
+    --border: #dde3f5;
+    --accent: #4f6ef7;
+    --accent-light: #e8ecff;
+    --accent2: #3451d1;
+    --green: #22c55e;
+    --green-light: #dcfce7;
+    --yellow: #f59e0b;
+    --yellow-light: #fef3c7;
+    --text: #1e2a4a;
+    --muted: #7a86a8;
+    --card-shadow: 0 4px 24px rgba(79,110,247,0.10);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    background-image: radial-gradient(circle at 20% 10%, #dce6ff 0%, transparent 50%),
+                      radial-gradient(circle at 80% 80%, #e0d9ff 0%, transparent 50%);
+    color: var(--text);
+    font-family: 'Noto Sans KR', sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 48px 20px 72px;
+  }
+
+  .header { text-align: center; margin-bottom: 40px; }
+  .badge {
+    display: inline-block; font-size: 12px; font-weight: 600;
+    color: var(--accent); background: var(--accent-light);
+    border-radius: 20px; padding: 5px 14px; margin-bottom: 14px;
+  }
+  h1 { font-size: clamp(26px,5vw,38px); font-weight: 700; letter-spacing: -1px; line-height: 1.2; }
+  h1 span { color: var(--accent); }
+  .sub { margin-top: 10px; color: var(--muted); font-size: 14px; }
+
+  .steps {
+    display: flex; gap: 0; margin-bottom: 32px; max-width: 640px; width: 100%;
+    background: var(--surface); border-radius: 14px; padding: 6px; box-shadow: var(--card-shadow);
+  }
+  .step { flex: 1; text-align: center; padding: 10px 8px; border-radius: 10px; font-size: 13px; font-weight: 500; color: var(--muted); transition: all 0.25s; }
+  .step.active { background: var(--accent); color: #fff; box-shadow: 0 2px 12px rgba(79,110,247,0.35); }
+  .step.done { color: var(--green); background: var(--green-light); }
+  .step-num { display: block; font-size: 11px; font-weight: 700; margin-bottom: 2px; opacity: 0.7; }
+  .step.active .step-num { opacity: 1; }
+
+  .card {
+    background: var(--surface); border: 1.5px solid var(--border); border-radius: 18px;
+    padding: 32px; width: 100%; max-width: 640px; margin-bottom: 20px; box-shadow: var(--card-shadow);
+  }
+  .card-title {
+    font-size: 13px; font-weight: 700; color: var(--accent); margin-bottom: 20px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .card-title-icon {
+    width: 28px; height: 28px; background: var(--accent-light); border-radius: 8px;
+    display: flex; align-items: center; justify-content: center; font-size: 14px;
+  }
+
+  .drop-zone {
+    border: 2.5px dashed var(--border); border-radius: 14px; padding: 52px 24px;
+    text-align: center; cursor: pointer; transition: all 0.2s; position: relative; background: var(--surface2);
+  }
+  .drop-zone:hover, .drop-zone.over { border-color: var(--accent); background: var(--accent-light); }
+  .drop-zone input[type=file] { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+  .drop-icon { font-size: 44px; margin-bottom: 14px; }
+  .drop-label { font-size: 16px; font-weight: 600; margin-bottom: 6px; }
+  .drop-hint { font-size: 13px; color: var(--muted); }
+
+  .mapping-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 500px) { .mapping-grid { grid-template-columns: 1fr; } }
+
+  .field-row { display: flex; flex-direction: column; gap: 7px; }
+  .field-label { font-size: 13px; font-weight: 600; color: var(--text); }
+  .field-label .required { color: var(--accent); margin-left: 2px; }
+
+  select, input[type=text], input[type=number] {
+    background: var(--surface2); border: 1.5px solid var(--border); color: var(--text);
+    border-radius: 10px; padding: 11px 14px; font-size: 14px;
+    font-family: 'Noto Sans KR', sans-serif; width: 100%; outline: none;
+    transition: border-color 0.2s, box-shadow 0.2s; font-weight: 500;
+  }
+  select:focus, input[type=text]:focus, input[type=number]:focus {
+    border-color: var(--accent); box-shadow: 0 0 0 3px rgba(79,110,247,0.12);
+  }
+
+  .radio-group { display: flex; gap: 10px; flex-wrap: wrap; }
+  .radio-option {
+    display: flex; align-items: center; gap: 8px; cursor: pointer;
+    background: var(--surface2); border: 1.5px solid var(--border); border-radius: 10px;
+    padding: 10px 16px; font-size: 14px; font-weight: 500; transition: all 0.2s; flex: 1; min-width: 160px;
+  }
+  .radio-option:has(input:checked) { border-color: var(--accent); background: var(--accent-light); color: var(--accent); }
+  .radio-option input { accent-color: var(--accent); width: 16px; height: 16px; }
+
+  .name-example {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: var(--accent-light); color: var(--accent);
+    border-radius: 8px; padding: 6px 12px; font-size: 13px; font-weight: 700; margin-top: 2px;
+  }
+
+  /* 시작 행 확인 박스 */
+  .start-row-check {
+    background: var(--surface2); border: 1.5px solid var(--border); border-radius: 10px;
+    padding: 12px 14px; font-size: 13px; font-weight: 500; color: var(--text);
+    display: flex; align-items: center; gap: 8px; min-height: 44px;
+  }
+  .start-row-check.ok { border-color: var(--green); background: var(--green-light); color: #166534; }
+  .start-row-check.err { border-color: #f87171; background: #fef2f2; color: #991b1b; }
+
+  .divider { border: none; border-top: 1.5px solid var(--border); margin: 24px 0; }
+
+  .preview-header { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+  .preview-label { font-size: 13px; font-weight: 700; color: var(--text); }
+  .count-badge {
+    display: inline-block; background: var(--accent); color: #fff;
+    font-size: 12px; font-weight: 700; padding: 3px 11px; border-radius: 20px;
+  }
+  .preview-scroll { overflow-x: auto; border-radius: 12px; border: 1.5px solid var(--border); background: var(--surface2); }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th {
+    background: var(--accent-light); padding: 11px 16px; text-align: left;
+    font-weight: 700; color: var(--accent); font-size: 12px; letter-spacing: 0.5px; white-space: nowrap;
+  }
+  td { padding: 11px 16px; border-top: 1.5px solid var(--border); white-space: nowrap; font-weight: 500; }
+  tr:hover td { background: #f0f4ff; }
+
+  .alert {
+    padding: 12px 16px; border-radius: 10px; font-size: 13px; font-weight: 500;
+    display: flex; align-items: flex-start; gap: 8px;
+  }
+  .alert-info { background: var(--accent-light); color: var(--accent); border: 1.5px solid #c7d2fe; }
+  .alert-warn { background: var(--yellow-light); color: #92400e; border: 1.5px solid #fcd34d; }
+
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    padding: 14px 28px; border-radius: 12px; font-size: 15px; font-weight: 700;
+    font-family: 'Noto Sans KR', sans-serif; cursor: pointer; border: none; transition: all 0.2s;
+  }
+  .btn-primary {
+    background: var(--accent); color: #fff; width: 100%;
+    box-shadow: 0 4px 16px rgba(79,110,247,0.35);
+  }
+  .btn-primary:hover { background: var(--accent2); transform: translateY(-2px); }
+  .btn-secondary {
+    background: var(--surface2); color: var(--text); border: 1.5px solid var(--border);
+    font-size: 14px; padding: 10px 20px;
+  }
+  .btn-secondary:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* STEP 3 — 설명 카드 */
+  .done-icon-wrap {
+    width: 72px; height: 72px; background: var(--green-light); border-radius: 50%;
+    display: flex; align-items: center; justify-content: center; font-size: 36px; margin: 0 auto 18px;
+  }
+  .instruction-list { list-style: none; display: flex; flex-direction: column; gap: 0; }
+
+  .instruction-item {
+    display: flex; gap: 0; align-items: stretch;
+  }
+
+  .instruction-item:last-child .inst-line { display: none; }
+
+  .inst-left {
+    display: flex; flex-direction: column; align-items: center; width: 40px; flex-shrink: 0;
+  }
+  .inst-num {
+    width: 32px; height: 32px; border-radius: 50%; background: var(--accent); color: #fff;
+    font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0; z-index: 1;
+  }
+  .inst-line {
+    width: 2px; background: var(--border); flex: 1; margin: 4px 0;
+  }
+  .inst-body {
+    padding: 0 0 24px 14px; flex: 1;
+  }
+  .inst-title { font-size: 14px; font-weight: 700; color: var(--text); margin-bottom: 6px; padding-top: 4px; }
+  .inst-desc { font-size: 13px; color: var(--muted); line-height: 1.6; }
+  .inst-img {
+    margin-top: 10px; background: var(--surface2); border: 1.5px solid var(--border);
+    border-radius: 10px; padding: 12px 14px; font-size: 13px; color: var(--text);
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .inst-img .mock-row {
+    display: flex; align-items: center; gap: 10px; padding: 8px 10px;
+    background: #fff; border-radius: 8px; border: 1px solid var(--border); font-weight: 500;
+  }
+  .mock-btn {
+    display: inline-block; background: var(--accent); color: #fff;
+    border-radius: 6px; padding: 4px 10px; font-size: 12px; font-weight: 700;
+  }
+  .mock-green { background: var(--green); }
+
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="badge">엑셀 → vCard 변환기</div>
+  <h1>손님 연락처 <span>저장</span></h1>
+  <p class="sub">엑셀 파일을 올리면 스마트폰에 바로 저장할 수 있는 파일로 만들어 드려요</p>
+</div>
+
+<div class="steps">
+  <div class="step active" id="step1"><span class="step-num">STEP 1</span>파일 업로드</div>
+  <div class="step" id="step2"><span class="step-num">STEP 2</span>열 설정</div>
+  <div class="step" id="step3"><span class="step-num">STEP 3</span>저장 방법</div>
+</div>
+
+<!-- STEP 1 -->
+<div class="card" id="card-upload">
+  <div class="card-title"><div class="card-title-icon">📂</div>엑셀 파일 업로드</div>
+  <div class="drop-zone" id="dropZone">
+    <input type="file" id="fileInput" accept=".xlsx,.xls,.csv">
+    <div class="drop-icon">📊</div>
+    <div class="drop-label">파일을 여기에 끌어다 놓거나 클릭하세요</div>
+    <div class="drop-hint" style="margin-top:6px">.xlsx &nbsp;·&nbsp; .xls &nbsp;·&nbsp; .csv 지원</div>
+  </div>
+  <div class="alert alert-info" style="margin-top:16px">
+    <span>💡</span>
+    <span>첫 번째 행이 <b>전화번호, 이름</b> 같은 열 제목이면 자동으로 인식해요</span>
+  </div>
+</div>
+
+<!-- STEP 2 -->
+<div class="card hidden" id="card-mapping">
+  <div class="card-title"><div class="card-title-icon">⚙️</div>열 매핑 설정</div>
+
+  <div class="mapping-grid">
+    <!-- 이름 형식 -->
+    <div class="field-row" style="grid-column:1/-1;">
+      <div class="field-label">저장할 이름 형식 <span class="required">*</span></div>
+      <div class="radio-group">
+        <label class="radio-option">
+          <input type="radio" name="nameMode" value="phone4" checked> 📞 전화번호 뒷자리 4개
+        </label>
+        <label class="radio-option">
+          <input type="radio" name="nameMode" value="col"> 📝 이름 열 사용
+        </label>
+      </div>
+    </div>
+
+    <div class="field-row" id="rowPrefix">
+      <div class="field-label">앞에 붙일 텍스트</div>
+      <input type="text" id="prefixName" placeholder="손님_" value="손님_">
+      <div class="name-example">✨ 결과 예시: <span id="previewNameExample">손님_1234</span></div>
+    </div>
+
+    <div class="field-row hidden" id="rowColName">
+      <div class="field-label">이름 열</div>
+      <select id="colName"></select>
+    </div>
+    <div class="field-row hidden" id="rowColPrefix">
+      <div class="field-label">이름 앞에 붙일 텍스트</div>
+      <input type="text" id="prefixCol" placeholder="예: 손님_">
+    </div>
+
+    <div class="field-row">
+      <div class="field-label">전화번호 열 <span class="required">*</span></div>
+      <select id="colPhone"></select>
+    </div>
+    <div class="field-row">
+      <div class="field-label">메모 열 <span style="font-weight:400;color:var(--muted)">(선택)</span></div>
+      <select id="colNote"><option value="">— 없음 —</option></select>
+    </div>
+
+    <!-- 시작 행 설정 -->
+    <div class="field-row" style="grid-column:1/-1;">
+      <div class="field-label">저장 시작 행 번호
+        <span style="font-weight:400;color:var(--muted);font-size:12px;margin-left:4px">(1행 = 첫 번째 데이터 행)</span>
+      </div>
+      <input type="number" id="startRow" min="1" value="1" placeholder="1">
+      <div id="startRowCheck" class="start-row-check">
+        <span>📋</span><span>시작 행의 전화번호가 여기에 표시돼요</span>
+      </div>
+    </div>
+  </div>
+
+  <hr class="divider">
+
+  <div class="preview-header">
+    <div class="preview-label">👀 미리보기</div>
+    <span class="count-badge" id="previewCount">0명</span>
+  </div>
+  <div class="preview-scroll">
+    <table>
+      <thead><tr><th>저장될 이름</th><th>전화번호</th><th>메모</th></tr></thead>
+      <tbody id="previewBody"></tbody>
+    </table>
+  </div>
+  <div class="alert alert-warn hidden" id="warnEmpty" style="margin-top:12px">
+    <span>⚠️</span><span>전화번호가 비어있는 행은 건너뜁니다</span>
+  </div>
+
+  <div style="margin-top:24px;">
+    <button class="btn btn-primary" id="btnConvert">📥 &nbsp;vCard 파일 다운로드</button>
+  </div>
+</div>
+
+<!-- STEP 3 -->
+<div class="card hidden" id="card-done">
+  <div style="text-align:center; padding: 8px 0 28px;">
+    <div class="done-icon-wrap">✅</div>
+    <div style="font-size:22px;font-weight:700;margin-bottom:6px;">변환 완료!</div>
+    <div style="color:var(--muted);font-size:14px;margin-bottom:32px;" id="doneMsg"></div>
+  </div>
+
+  <ul class="instruction-list">
+
+    <li class="instruction-item">
+      <div class="inst-left"><div class="inst-num">1</div><div class="inst-line"></div></div>
+      <div class="inst-body">
+        <div class="inst-title">📲 카카오톡으로 가게 폰에 파일 전송</div>
+        <div class="inst-desc">
+          방금 다운로드된 <b id="vcfFilename">손님연락처.vcf</b> 파일을<br>
+          카카오톡에서 <b>가게 폰 번호로 1:1 채팅</b>을 열고,<br>
+          파일 첨부(+버튼 → 파일)로 전송하세요.
+        </div>
+      </div>
+    </li>
+
+    <li class="instruction-item">
+      <div class="inst-left"><div class="inst-num">2</div><div class="inst-line"></div></div>
+      <div class="inst-body">
+        <div class="inst-title">📂 가게 폰에서 파일 열기</div>
+        <div class="inst-desc">
+          가게 폰 카카오톡에서 받은 파일을 탭하면 아래처럼 미리보기가 떠요.
+        </div>
+        <div class="inst-img">
+          <div class="mock-row">📄 손님연락처.vcf &nbsp;<span style="color:var(--muted);font-size:12px">전자 명함 · 연락처 카드</span></div>
+        </div>
+      </div>
+    </li>
+
+    <li class="instruction-item">
+      <div class="inst-left"><div class="inst-num">3</div><div class="inst-line"></div></div>
+      <div class="inst-body">
+        <div class="inst-title">⬆️ 공유 버튼 → 연락처 앱 선택</div>
+        <div class="inst-desc">
+          화면 <b>왼쪽 아래 공유 버튼(↑)</b>을 누르면 앱 목록이 나와요.<br>
+          여기서 <b>연락처</b> 앱을 탭하세요.
+        </div>
+        <div class="inst-img">
+          <div class="mock-row">
+            <span>↑</span> 공유 버튼 누르기 →
+            <span style="background:#e8ecff;border-radius:8px;padding:4px 10px;font-size:12px;color:var(--accent);font-weight:700">연락처</span> 탭
+          </div>
+        </div>
+      </div>
+    </li>
+
+    <li class="instruction-item">
+      <div class="inst-left"><div class="inst-num">4</div><div class="inst-line"></div></div>
+      <div class="inst-body">
+        <div class="inst-title">💾 "n개의 연락처 모두 추가" 저장</div>
+        <div class="inst-desc">
+          연락처 앱이 열리면서 저장할 목록이 나와요.<br>
+          상단의 <b>"n개의 연락처 모두 추가"</b>를 누른 뒤,<br>
+          오른쪽 위 <b>저장</b> 버튼을 누르면 완료예요! 🎉
+        </div>
+        <div class="inst-img">
+          <div class="mock-row">
+            <span>📋</span>
+            <span style="font-weight:600">n개의 연락처 모두 추가</span>
+          </div>
+          <div class="mock-row" style="justify-content:space-between">
+            <span>손님_0284</span>
+            <span style="color:var(--muted);font-size:12px">›</span>
+          </div>
+          <div class="mock-row" style="justify-content:space-between">
+            <span>손님_1394</span>
+            <span style="color:var(--muted);font-size:12px">›</span>
+          </div>
+          <div style="text-align:right;margin-top:4px">
+            <span class="mock-btn mock-green">저장</span>
+          </div>
+        </div>
+      </div>
+    </li>
+
+  </ul>
+
+  <div style="margin-top:28px; text-align:center;">
+    <button class="btn btn-secondary" id="btnAgain">↩ &nbsp;다시 변환하기</button>
+  </div>
+</div>
+
+<script>
+  let rows = [], headers = [];
+
+  const fileInput = document.getElementById('fileInput');
+  const dropZone  = document.getElementById('dropZone');
+
+  dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('over'); });
+  dropZone.addEventListener('dragleave', () => dropZone.classList.remove('over'));
+  dropZone.addEventListener('drop', e => {
+    e.preventDefault(); dropZone.classList.remove('over');
+    if (e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);
+  });
+  fileInput.addEventListener('change', e => { if (e.target.files[0]) handleFile(e.target.files[0]); });
+
+  function handleFile(file) {
+    const reader = new FileReader();
+    reader.onload = e => {
+      const wb   = XLSX.read(e.target.result, { type: 'binary' });
+      const ws   = wb.Sheets[wb.SheetNames[0]];
+      const data = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+      if (data.length < 2) { alert('데이터가 부족합니다. 최소 2행 이상 필요해요.'); return; }
+      headers = data[0].map(String);
+      rows    = data.slice(1).filter(r => r.some(c => c !== ''));
+      populateSelects(); updateStartRowCheck(); updatePreview(); setStep(2);
+    };
+    reader.readAsBinaryString(file);
+  }
+
+  document.querySelectorAll('input[name="nameMode"]').forEach(r => {
+    r.addEventListener('change', () => {
+      const phone4 = document.querySelector('input[name="nameMode"]:checked').value === 'phone4';
+      document.getElementById('rowPrefix').classList.toggle('hidden', !phone4);
+      document.getElementById('rowColName').classList.toggle('hidden', phone4);
+      document.getElementById('rowColPrefix').classList.toggle('hidden', phone4);
+      updatePreview();
+    });
+  });
+
+  document.getElementById('prefixName').addEventListener('input', () => {
+    document.getElementById('previewNameExample').textContent = document.getElementById('prefixName').value + '1234';
+    updatePreview();
+  });
+
+  document.getElementById('startRow').addEventListener('input', () => {
+    updateStartRowCheck(); updatePreview();
+  });
+
+  document.getElementById('colPhone').addEventListener('change', () => {
+    updateStartRowCheck(); updatePreview();
+  });
+
+  function getStartIdx() {
+    const v = parseInt(document.getElementById('startRow').value) || 1;
+    return Math.max(0, v - 1); // 0-based index into rows[]
+  }
+
+  function updateStartRowCheck() {
+    const pi  = +document.getElementById('colPhone').value;
+    const idx = getStartIdx();
+    const box = document.getElementById('startRowCheck');
+    if (rows.length === 0) return;
+    if (idx >= rows.length) {
+      box.className = 'start-row-check err';
+      box.innerHTML = '<span>❌</span><span>입력한 행 번호가 데이터 범위를 벗어났어요</span>';
+      return;
+    }
+    const phone = cleanPhone(rows[idx][pi] || '');
+    if (!phone) {
+      box.className = 'start-row-check err';
+      box.innerHTML = `<span>⚠️</span><span>${idx+1}행에 전화번호가 없어요. 행 번호를 확인해주세요.</span>`;
+    } else {
+      box.className = 'start-row-check ok';
+      box.innerHTML = `<span>✅</span><span>${idx+1}행 전화번호 확인: <b>${formatPhone(phone)}</b></span>`;
+    }
+  }
+
+  function getNameMode() { return document.querySelector('input[name="nameMode"]:checked').value; }
+
+  function buildName(row, phone) {
+    if (getNameMode() === 'phone4') {
+      return document.getElementById('prefixName').value + phone.slice(-4);
+    } else {
+      const ci = +document.getElementById('colName').value;
+      return document.getElementById('prefixCol').value + (row[ci] || '이름없음');
+    }
+  }
+
+  function populateSelects() {
+    ['colName','colPhone','colNote'].forEach(id => {
+      const sel = document.getElementById(id);
+      sel.innerHTML = id === 'colNote' ? '<option value="">— 없음 —</option>' : '';
+      headers.forEach((h, i) => {
+        const opt = document.createElement('option');
+        opt.value = i; opt.textContent = h || `열 ${i+1}`;
+        sel.appendChild(opt);
+      });
+    });
+    headers.forEach((h, i) => {
+      const l = h.toLowerCase();
+      if (/이름|name|성명|고객명|손님/.test(l))  document.getElementById('colName').value  = i;
+      if (/전화|phone|번호|mobile|휴대/.test(l)) document.getElementById('colPhone').value = i;
+      if (/메모|note|비고|remark/.test(l))        document.getElementById('colNote').value  = i;
+    });
+    ['colName','colPhone','colNote','prefixCol'].forEach(id => {
+      document.getElementById(id).addEventListener('change', updatePreview);
+      document.getElementById(id).addEventListener('input',  updatePreview);
+    });
+  }
+
+  function cleanPhone(val) {
+    let s = String(val).replace(/\D/g, '');
+    if (s.startsWith('82')) s = '0' + s.slice(2);
+    return s;
+  }
+
+  function formatPhone(s) {
+    if (s.startsWith('010') && s.length === 11) return s.replace(/(\d{3})(\d{4})(\d{4})/, '$1-$2-$3');
+    if (s.length === 10) return s.replace(/(\d{3})(\d{3})(\d{4})/, '$1-$2-$3');
+    return s;
+  }
+
+  function getActiveRows() {
+    return rows.slice(getStartIdx());
+  }
+
+  function updatePreview() {
+    const pi = +document.getElementById('colPhone').value;
+    const ni = document.getElementById('colNote').value;
+    const tbody = document.getElementById('previewBody');
+    tbody.innerHTML = '';
+    let hasEmpty = false;
+
+    getActiveRows().slice(0, 5).forEach(row => {
+      const phone = cleanPhone(row[pi] || '');
+      if (!phone) { hasEmpty = true; return; }
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td><b>${buildName(row, phone)}</b></td><td>${formatPhone(phone)}</td><td style="color:var(--muted)">${ni !== '' ? (row[+ni] || '—') : '—'}</td>`;
+      tbody.appendChild(tr);
+    });
+
+    const valid = getActiveRows().filter(r => cleanPhone(r[pi] || '')).length;
+    document.getElementById('previewCount').textContent = valid + '명';
+    document.getElementById('warnEmpty').classList.toggle('hidden', !hasEmpty);
+  }
+
+  document.getElementById('btnConvert').addEventListener('click', () => {
+    const pi = +document.getElementById('colPhone').value;
+    const ni = document.getElementById('colNote').value;
+    let vcf = '', count = 0;
+
+    getActiveRows().forEach(row => {
+      const phone = cleanPhone(row[pi] || '');
+      if (!phone) return;
+      const name = buildName(row, phone);
+      const note = ni !== '' ? (row[+ni] || '') : '';
+      vcf += `BEGIN:VCARD\r\nVERSION:3.0\r\nFN:${name}\r\nN:;${name};;;\r\nTEL;TYPE=CELL:${phone}\r\n`;
+      if (note) vcf += `NOTE:${note}\r\n`;
+      vcf += `END:VCARD\r\n\r\n`;
+      count++;
+    });
+
+    if (!count) { alert('변환할 데이터가 없어요. 설정을 확인해주세요.'); return; }
+
+    // 오늘 날짜 파일명
+    const today = new Date();
+    const dateStr = today.getFullYear() + ('0'+(today.getMonth()+1)).slice(-2) + ('0'+today.getDate()).slice(-2);
+    const filename = `손님연락처_${dateStr}.vcf`;
+
+    const blob = new Blob([vcf], { type: 'text/x-vcard' });
+    const url  = URL.createObjectURL(blob);
+    const a    = document.createElement('a');
+    a.href = url; a.download = filename; a.click();
+    URL.revokeObjectURL(url);
+
+    document.getElementById('doneMsg').textContent = `총 ${count}명의 연락처를 변환했어요`;
+    document.getElementById('vcfFilename').textContent = filename;
+    setStep(3);
+  });
+
+  document.getElementById('btnAgain').addEventListener('click', () => {
+    fileInput.value = ''; rows = []; headers = []; setStep(1);
+  });
+
+  function setStep(n) {
+    document.getElementById('card-upload').classList.toggle('hidden',  n !== 1);
+    document.getElementById('card-mapping').classList.toggle('hidden', n !== 2);
+    document.getElementById('card-done').classList.toggle('hidden',    n !== 3);
+    [1,2,3].forEach(i => {
+      const el = document.getElementById(`step${i}`);
+      el.className = 'step' + (i === n ? ' active' : i < n ? ' done' : '');
+    });
+  }
+</script>
+</body>
+</html>
